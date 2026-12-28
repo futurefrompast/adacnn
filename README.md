@@ -45,12 +45,12 @@ together with the weights.
 
 Filter sizes are discrete, so they cannot be optimized by gradient descent directly. Ada-CNN
 places each filter on a large *canvas* and multiplies it by a mask that depends on a continuous
-radius *r*. For |*r*| ≥ 1 and a position at distance *d* = max(|*a*|, |*b*|) from the center:
+radius *r*. When *r* ≥ 1, the mask value at position (*a*, *b*), measured from the center, is
 
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/mask-equation-dark.svg">
-  <img src="assets/mask-equation-light.svg" alt="M(a, b) = |s| / floor(k) if d < floor(|r|), |s| / floor(k) * D_r if d = floor(|r|), and 0 otherwise">
+  <img src="assets/mask-equation-light.svg" alt="M(a, b) = |s| / floor(k) if d < floor(|r|), |s| / floor(k) * D_r if d = floor(|r|), and 0 otherwise, where d = max(|a|, |b|)">
 </picture>
 </div>
 
