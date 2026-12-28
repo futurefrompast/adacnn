@@ -45,20 +45,14 @@ together with the weights.
 
 Filter sizes are discrete, so they cannot be optimized by gradient descent directly. Ada-CNN
 places each filter on a large *canvas* and multiplies it by a mask that depends on a continuous
-radius $r$. For $|r| \ge 1$ and a position at distance $d = \max(|a|, |b|)$ from the center:
+radius $r$. For $\lvert r \rvert \ge 1$ and a position at distance $d = \max(\lvert a \rvert, \lvert b \rvert)$ from the center:
 
-```math
-M_{r,s}(a, b) =
-\begin{cases}
-\dfrac{|s|}{\lfloor k \rfloor} & d < \lfloor |r| \rfloor \\[2ex]
-\dfrac{|s|}{\lfloor k \rfloor} \, D_r & d = \lfloor |r| \rfloor \\[2ex]
-0 & \text{otherwise}
-\end{cases}
-\qquad
-D_r = |r| - \lfloor |r| \rfloor,
-\quad
-\lfloor k \rfloor = 2 \lfloor |r| \rfloor - 1
-```
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/mask-equation-dark.svg">
+  <img src="assets/mask-equation-light.svg" alt="M(a, b) = |s| / floor(k) if d < floor(|r|), |s| / floor(k) * D_r if d = floor(|r|), and 0 otherwise">
+</picture>
+</div>
 
 The outer ring is weighted by the fractional part $D_r$, which gives $r$ a gradient: a filter
 grows when a stronger ring lowers the loss and shrinks otherwise. The factor
@@ -233,5 +227,5 @@ explicit enumeration of all paths, and the equivalence of adaptive and static ne
 
 ## License
 
-The code is released under the [MIT License](LICENSE). The figures in `assets/` are from the
+The code is released under the [MIT License](LICENSE). The PNG figures in `assets/` are from the
 paper, © 2019 IEEE, and are not covered by it.
