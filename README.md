@@ -45,7 +45,7 @@ together with the weights.
 
 Filter sizes are discrete, so they cannot be optimized by gradient descent directly. Ada-CNN
 places each filter on a large *canvas* and multiplies it by a mask that depends on a continuous
-radius $r$. For $\lvert r \rvert \ge 1$ and a position at distance $d = \max(\lvert a \rvert, \lvert b \rvert)$ from the center:
+radius *r*. For |*r*| ≥ 1 and a position at distance *d* = max(|*a*|, |*b*|) from the center:
 
 <div align="center">
 <picture>
@@ -54,10 +54,10 @@ radius $r$. For $\lvert r \rvert \ge 1$ and a position at distance $d = \max(\lv
 </picture>
 </div>
 
-The outer ring is weighted by the fractional part $D_r$, which gives $r$ a gradient: a filter
-grows when a stronger ring lowers the loss and shrinks otherwise. The factor
-$1 / \lfloor k \rfloor$ keeps the variance of the signal stable while the size changes. The
-radius $r$ is learned per channel and the scale $s$ per layer.
+The outer ring is weighted by the fractional part *D<sub>r</sub>*, which gives *r* a gradient: a
+filter grows when a stronger ring lowers the loss and shrinks otherwise. The factor 1/⌊*k*⌋ keeps
+the variance of the signal stable while the size changes. The radius *r* is learned per channel
+and the scale *s* per layer.
 
 ## Installation
 
