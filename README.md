@@ -62,7 +62,7 @@ and the scale *s* per layer.
 ## Installation
 
 ```bash
-git clone https://github.com/futurefrompast/adacnn.git
+git clone https://github.com/yekanglee/adacnn.git
 cd adacnn
 pip install -e ".[train]"
 ```
