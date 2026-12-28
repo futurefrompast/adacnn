@@ -1,4 +1,4 @@
-"""Pre-activation ResNets for CIFAR with adaptive or fixed filter sizes."""
+"""Pre-activation ResNets with adaptive or fixed filter sizes."""
 
 from typing import Sequence, Union
 
@@ -11,10 +11,12 @@ from .layers import AdaptiveConv2d, MultiKernelConv2d
 Kernel = Union[str, int, Sequence[int]]
 
 
-def make_conv(in_channels: int, out_channels: int, stride: int, kernel: Kernel) -> nn.Module:
+def make_conv(
+    in_channels: int, out_channels: int, stride: int, kernel: Kernel, canvas_size: int = 5
+) -> nn.Module:
     """Create a convolution for a kernel specification, see :class:`PreActResNet`."""
     if kernel == "adaptive":
-        return AdaptiveConv2d(in_channels, out_channels, stride=stride, bias=False)
+        return AdaptiveConv2d(in_channels, out_channels, canvas_size, stride, bias=False)
     sizes = [kernel] if isinstance(kernel, int) else list(kernel)
     # Distribute the output channels evenly over the filter sizes.
     splits = torch.arange(out_channels).tensor_split(len(sizes))
@@ -44,6 +46,20 @@ class PreActBlock(nn.Module):
         return out + F.pad(shortcut, (0, 0, 0, 0, 0, self.extra_channels))
 
 
+def make_stages(
+    stage_channels: Sequence[int], stage_blocks: Sequence[int], kernel: Kernel
+) -> nn.Sequential:
+    """Stack residual blocks. Every stage but the first halves the resolution."""
+    blocks = []
+    in_channels = stage_channels[0]
+    for stage, (out_channels, num_blocks) in enumerate(zip(stage_channels, stage_blocks)):
+        for i in range(num_blocks):
+            stride = 2 if stage > 0 and i == 0 else 1
+            blocks.append(PreActBlock(in_channels, out_channels, stride, kernel))
+            in_channels = out_channels
+    return nn.Sequential(*blocks)
+
+
 class PreActResNet(nn.Module):
     """CIFAR ResNet used in the depth and width analyses of the paper.
 
@@ -66,20 +82,48 @@ class PreActResNet(nn.Module):
         super().__init__()
         if depth < 8 or (depth - 2) % 6 != 0:
             raise ValueError(f"depth must be 6n + 2 with n >= 1, got {depth}")
-        channels = 16 * width
-        self.conv = make_conv(3, channels, 1, kernel)
-        blocks = []
-        for stage in range(3):
-            for i in range((depth - 2) // 6):
-                out_channels = 16 * width * 2**stage
-                stride = 2 if stage > 0 and i == 0 else 1
-                blocks.append(PreActBlock(channels, out_channels, stride, kernel))
-                channels = out_channels
-        self.blocks = nn.Sequential(*blocks)
-        self.bn = nn.BatchNorm2d(channels)
-        self.fc = nn.Linear(channels, num_classes)
+        channels = [16 * width, 32 * width, 64 * width]
+        self.conv = make_conv(3, channels[0], 1, kernel)
+        self.blocks = make_stages(channels, [(depth - 2) // 6] * 3, kernel)
+        self.bn = nn.BatchNorm2d(channels[-1])
+        self.fc = nn.Linear(channels[-1], num_classes)
 
     def forward(self, x: Tensor) -> Tensor:
         x = self.blocks(self.conv(x))
+        x = F.relu(self.bn(x)).mean(dim=(2, 3))
+        return self.fc(x)
+
+
+class ImageNetPreActResNet(nn.Module):
+    """ImageNet ResNet used in the large-scale experiments of the paper.
+
+    The first layer of Ada-CNN learns filter sizes up to 7x7, all other layers up to
+    5x5. The baselines use the standard 7x7 filters in the first layer.
+
+    Args:
+        depth: Number of layers, 18 or 34.
+        kernel: Filter sizes, see :class:`PreActResNet`.
+        num_classes: Number of output classes.
+    """
+
+    STAGE_BLOCKS = {18: (2, 2, 2, 2), 34: (3, 4, 6, 3)}
+
+    def __init__(self, depth: int = 18, kernel: Kernel = "adaptive", num_classes: int = 1000):
+        super().__init__()
+        if depth not in self.STAGE_BLOCKS:
+            raise ValueError(f"depth must be one of {list(self.STAGE_BLOCKS)}, got {depth}")
+        stem_kernel = "adaptive" if kernel == "adaptive" else 7
+        self.stem = nn.Sequential(
+            make_conv(3, 64, 2, stem_kernel, canvas_size=7),
+            nn.BatchNorm2d(64),
+            nn.ReLU(),
+            nn.MaxPool2d(3, stride=2, padding=1),
+        )
+        self.blocks = make_stages((64, 128, 256, 512), self.STAGE_BLOCKS[depth], kernel)
+        self.bn = nn.BatchNorm2d(512)
+        self.fc = nn.Linear(512, num_classes)
+
+    def forward(self, x: Tensor) -> Tensor:
+        x = self.blocks(self.stem(x))
         x = F.relu(self.bn(x)).mean(dim=(2, 3))
         return self.fc(x)

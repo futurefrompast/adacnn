@@ -4,7 +4,7 @@ import pytest
 import torch
 from torch import nn
 
-from adaptive_conv import AdaptiveConv2d, MultiKernelConv2d, filter_mask, to_static
+from adacnn import AdaptiveConv2d, MultiKernelConv2d, filter_mask, to_static
 
 
 def reference_mask(r, s, canvas_size):

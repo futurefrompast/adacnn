@@ -6,10 +6,12 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from adaptive_conv import (
+from adacnn import (
     AdaptiveConv2d,
+    ImageNetPreActResNet,
     PreActResNet,
     adaptive_layers,
+    filter_size_table,
     normalize_mask_grads,
     param_groups,
     path_regularizer,
@@ -59,6 +61,36 @@ def test_resnet_layers_match_paper(depth):
     assert len(layers) == depth - 1
     expected = [16] * (2 * n + 1) + [32] * 2 * n + [64] * 2 * n
     assert [layer.out_channels for layer in layers] == expected
+
+
+@pytest.mark.parametrize("depth, blocks", [(18, (2, 2, 2, 2)), (34, (3, 4, 6, 3))])
+def test_imagenet_resnet_layers_match_paper(depth, blocks):
+    """Table 10 of the supplementary material."""
+    layers = adaptive_layers(ImageNetPreActResNet(depth=depth))
+    expected = [64]
+    for channels, num_blocks in zip((64, 128, 256, 512), blocks):
+        expected += [channels] * 2 * num_blocks
+    assert [layer.out_channels for layer in layers] == expected
+    assert [layer.canvas_size for layer in layers] == [7] + [5] * (depth - 2)
+
+
+@pytest.mark.parametrize("kernel", ["adaptive", 3, [1, 3, 5]])
+def test_imagenet_resnet_forward(kernel):
+    model = ImageNetPreActResNet(kernel=kernel, num_classes=10)
+    assert model.stem(torch.randn(1, 3, 224, 224)).shape == (1, 64, 56, 56)
+    assert model(torch.randn(2, 3, 64, 64)).shape == (2, 10)
+
+
+def test_filter_size_table():
+    layers = nn.Sequential(AdaptiveConv2d(3, 4, canvas_size=7), AdaptiveConv2d(4, 2))
+    layers[0].radius.data = torch.tensor([0.5, 1.5, 2.5, 3.5])
+    layers[1].radius.data = torch.tensor([2.5, 2.5])
+    rows = [line.split() for line in filter_size_table(layers).splitlines()]
+    assert rows == [
+        ["Layer", "1x1", "3x3", "5x5", "7x7", "Total"],
+        ["1", "1", "1", "1", "1", "4"],
+        ["2", "0", "0", "2", "0", "2"],
+    ]
 
 
 def test_training_updates_masks_and_static_model_agrees():

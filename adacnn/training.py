@@ -13,6 +13,18 @@ def adaptive_layers(model: nn.Module) -> List[AdaptiveConv2d]:
     return [m for m in model.modules() if isinstance(m, AdaptiveConv2d)]
 
 
+def filter_size_table(model: nn.Module) -> str:
+    """Format the number of filters of each size per layer, as in Table 3 of the paper."""
+    layers = adaptive_layers(model)
+    sizes = range(1, max(layer.canvas_size for layer in layers) + 1, 2)
+    rows = ["Layer " + " ".join(f"{f'{k}x{k}':>5}" for k in sizes) + "  Total"]
+    for i, layer in enumerate(layers, start=1):
+        learned = layer.kernel_sizes()
+        counts = " ".join(f"{learned.count(k):>5}" for k in sizes)
+        rows.append(f"{i:>5} {counts} {len(learned):>6}")
+    return "\n".join(rows)
+
+
 def param_groups(
     model: nn.Module, lr: float = 0.1, radius_lr: float = 0.01, scale_lr: float = 0.0001
 ) -> List[Dict]:

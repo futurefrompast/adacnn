@@ -62,12 +62,13 @@ and the scale *s* per layer.
 ## Installation
 
 ```bash
-git clone https://github.com/futurefrompast/learning-filter-size.git
-cd learning-filter-size
+git clone https://github.com/futurefrompast/adacnn.git
+cd adacnn
 pip install -e ".[train]"
 ```
 
-Requires Python 3.9+ and PyTorch 2.0+. `torchvision` is only needed for `train.py`.
+Requires Python 3.9+ and PyTorch 2.0+. `torchvision` is only needed for the training
+scripts.
 
 ## Usage
 
@@ -76,7 +77,7 @@ Use `AdaptiveConv2d` in place of a "same"-padded `nn.Conv2d`:
 ```python
 import torch
 from torch import nn
-from adaptive_conv import AdaptiveConv2d, normalize_mask_grads, param_groups, to_static
+from adacnn import AdaptiveConv2d, normalize_mask_grads, param_groups, to_static
 
 model = nn.Sequential(
     AdaptiveConv2d(3, 64, canvas_size=5, bias=False),
@@ -103,7 +104,9 @@ static_model = to_static(model.eval())
 
 With mixed precision, call `scaler.unscale_(optimizer)` before `normalize_mask_grads(model)`.
 
-## Training on CIFAR
+## Training on CIFAR-10/100
+
+The dataset is downloaded to `data/` on the first run.
 
 ```bash
 # Ada-CNN, 20 layers
@@ -123,6 +126,50 @@ python train.py --dataset cifar100 --depth 20 --width 3 --output runs/ada-20-k3
 The defaults follow the paper: 96k iterations with batch size 128, Nesterov momentum, and a
 learning rate of 0.1 that is divided by 10 after 64k and 80k iterations. At the end, the script
 prints the learned filter sizes per layer and evaluates the static network.
+
+## Training on ImageNet
+
+Arrange the images in one folder per class:
+
+```
+imagenet/
+├── train/n01440764/*.JPEG
+└── val/n01440764/*.JPEG
+```
+
+```bash
+# Ada-CNN, 18 layers, 8 GPUs
+torchrun --nproc_per_node=8 train_imagenet.py --data-dir /path/to/imagenet --depth 18 --output runs/imagenet-18
+
+# Baseline: Model-3 with 34 layers
+torchrun --nproc_per_node=8 train_imagenet.py --data-dir /path/to/imagenet --depth 34 --kernel 3 --output runs/imagenet-34-model3
+
+# Single GPU
+python train_imagenet.py --data-dir /path/to/imagenet --depth 18
+
+# Continue an interrupted run
+torchrun --nproc_per_node=8 train_imagenet.py --data-dir /path/to/imagenet --depth 18 --output runs/imagenet-18 --resume runs/imagenet-18/last.pt
+```
+
+The defaults follow the paper: 750k iterations with a total batch size of 128, and a learning
+rate of 0.1 that is divided by 10 after 300k, 450k and 600k iterations. Training uses scale
+jittering (shorter side 256 to 480), 224×224 crops, flips and PCA color augmentation. Evaluation
+uses a single 320×320 center crop. The first layer of Ada-CNN learns filter sizes up to 7×7.
+
+## Loading a checkpoint
+
+Both scripts save `last.pt` in the output folder after every evaluation:
+
+```python
+import torch
+from adacnn import PreActResNet, filter_size_table, to_static
+
+model = PreActResNet(depth=20, num_classes=100)  # or ImageNetPreActResNet(depth=18)
+model.load_state_dict(torch.load("runs/ada-20/last.pt", map_location="cpu")["model"])
+
+print(filter_size_table(model))  # learned filter sizes per layer
+static_model = to_static(model.eval())
+```
 
 ## Results reported in the paper
 
@@ -197,10 +244,11 @@ The code follows the paper. Where the text leaves room for interpretation:
 - **Filter sizes.** The size reported for a channel is the region where the mask is non-zero,
   so `2 < |r| <= 3` counts as 5×5.
 - **Radii beyond the canvas.** The normalization `1 / k` uses at most the canvas size.
-- **Data augmentation.** Standard CIFAR augmentation: 4-pixel zero padding, random crop and
-  horizontal flip.
+- **CIFAR augmentation.** 4-pixel zero padding, random crop and horizontal flip.
+- **ImageNet.** The batch size of 128 is the total over all GPUs, which gives 75 epochs. The
+  baselines use a standard 7×7 first layer.
 
-The bottleneck baseline and the ImageNet and fine-grained experiments are not included.
+The bottleneck baseline and the fine-grained experiments are not included.
 
 ## Tests
 

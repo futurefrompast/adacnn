@@ -9,9 +9,9 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 
-from adaptive_conv import (
+from adacnn import (
     PreActResNet,
-    adaptive_layers,
+    filter_size_table,
     normalize_mask_grads,
     param_groups,
     path_regularizer,
@@ -31,7 +31,7 @@ def parse_args():
     )
     parser.add_argument("--dataset", choices=DATASETS, default="cifar10")
     parser.add_argument("--data-dir", default="data")
-    parser.add_argument("--output", type=Path, default=Path("runs/ada-cnn"))
+    parser.add_argument("--output", default="runs/ada-cnn")
     parser.add_argument("--depth", type=int, default=20)
     parser.add_argument("--width", type=int, default=1)
     parser.add_argument(
@@ -86,15 +86,6 @@ def evaluate(model, loader, device):
     return 100 * (1 - correct / len(loader.dataset))
 
 
-def print_filter_sizes(model):
-    """Print the learned structure in the format of Table 3."""
-    print(f"{'Layer':>5} {'1x1':>5} {'3x3':>5} {'5x5':>5} {'Total':>6}")
-    for i, layer in enumerate(adaptive_layers(model), start=1):
-        sizes = layer.kernel_sizes()
-        counts = " ".join(f"{sizes.count(k):>5}" for k in (1, 3, 5))
-        print(f"{i:>5} {counts} {len(sizes):>6}")
-
-
 def count_parameters(model):
     return sum(p.numel() for p in model.parameters())
 
@@ -102,7 +93,8 @@ def count_parameters(model):
 def main():
     args = parse_args()
     torch.manual_seed(args.seed)
-    args.output.mkdir(parents=True, exist_ok=True)
+    output = Path(args.output)
+    output.mkdir(parents=True, exist_ok=True)
 
     train_loader, test_loader, num_classes = make_loaders(args)
     adaptive = args.kernel == "adaptive"
@@ -142,10 +134,10 @@ def main():
             error = evaluate(model, test_loader, args.device)
             print(f"iter {iteration}  test error {error:.2f}%")
             checkpoint = {"model": model.state_dict(), "args": vars(args), "test_error": error}
-            torch.save(checkpoint, args.output / "last.pt")
+            torch.save(checkpoint, output / "last.pt")
 
     if adaptive:
-        print_filter_sizes(model)
+        print(filter_size_table(model))
         static = to_static(model)
         print(
             f"static network: test error {evaluate(static, test_loader, args.device):.2f}%, "

@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "adaptive-conv"
+name = "adacnn"
 version = "0.1.0"
 description = "PyTorch implementation of 'Learning Receptive Field Size by Learning Filter Size' (WACV 2019)"
 readme = "README.md"
@@ -15,7 +15,7 @@ train = ["torchvision"]
 dev = ["pytest", "ruff"]
 
 [tool.setuptools]
-packages = ["adaptive_conv"]
+packages = ["adacnn"]
 
 [tool.ruff]
 line-length = 100
